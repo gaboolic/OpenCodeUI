@@ -253,3 +253,37 @@ export function invalidateSDKClient(serverId?: string): void {
     _cachedClients.clear()
   }
 }
+
+/**
+ * 供官方客户端尚未生成方法的扩展 API 使用。与 SDK 共用 Tauri、认证、
+ * 端点切换中断和超时。写操作不重试，避免超时后重复提交或推送。
+ */
+export async function requestServerJson(
+  serverId: string,
+  path: `/api/${string}`,
+  query: URLSearchParams,
+  body?: object,
+): Promise<unknown> {
+  // 已删除的服务器不能回退到默认服务器执行操作。
+  if (!serverStore.getServer(serverId)) throw new Error('Server unavailable')
+  const generation = _apiRequestGeneration
+  const base = resolveClientBaseUrl(serverId).replace(/\/+$/, '')
+  const headers = buildHeaders(serverId)
+  headers.Accept = 'application/json'
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const result = await trackedFetch(
+    `${base}${path}?${query}`,
+    {
+      method: body === undefined ? 'GET' : 'POST',
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: 'error',
+      cache: 'no-store',
+    },
+    generation,
+  )
+  if (!result.ok) throw new Error(`Server request failed (${result.status})`)
+  const response: unknown = await result.json()
+  if (generation !== _apiRequestGeneration) throw createAbortError('Stale API response')
+  return response
+}

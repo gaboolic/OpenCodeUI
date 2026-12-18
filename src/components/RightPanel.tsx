@@ -18,6 +18,7 @@ const McpPanel = lazy(() => import('./McpPanel').then(module => ({ default: modu
 const SkillPanel = lazy(() => import('./SkillPanel').then(module => ({ default: module.SkillPanel })))
 const WorktreePanel = lazy(() => import('./WorktreePanel').then(module => ({ default: module.WorktreePanel })))
 const PluginsPanel = lazy(() => import('./PluginsPanel').then(module => ({ default: module.PluginsPanel })))
+const GitPanel = lazy(() => import('./GitPanel').then(module => ({ default: module.GitPanel })))
 
 function PanelFallback() {
   const { t } = useTranslation(['components', 'common'])
@@ -185,6 +186,12 @@ export const RightPanel = memo(function RightPanel({
           {activeTab.type === 'plugins' ? (
             <Suspense fallback={<PanelFallback />}>
               <PluginsPanel isResizing={isPanelResizing} />
+            </Suspense>
+          ) : null}
+
+          {activeTab.type === 'git' ? (
+            <Suspense fallback={<PanelFallback />}>
+              <GitPanel directory={normalizedDirectory} serverId={serverId} />
             </Suspense>
           ) : null}
         </>
