@@ -5,14 +5,20 @@ import { filterSettingsSearchItems, type SearchMenuItem } from './settingsSearch
 
 interface SettingsSearchProps<T extends SearchMenuItem> {
   items: T[]
+  // A dialog can share its full ranked result set with the quick picker. Config search stays local.
+  search?: { query: string; matches: T[]; onChange: (query: string) => void }
   placeholder: string
   clearLabel: string
   noResultsLabel: string
   onSelect: (item: T) => boolean | void
 }
 
-export function SettingsSearch<T extends SearchMenuItem>({ items, placeholder, clearLabel, noResultsLabel, onSelect }: SettingsSearchProps<T>) {
-  const [query, setQuery] = useState('')
+export function SettingsSearch<T extends SearchMenuItem>({
+  items, search, placeholder, clearLabel, noResultsLabel, onSelect,
+}: SettingsSearchProps<T>) {
+  const [localQuery, setLocalQuery] = useState('')
+  const query = search?.query ?? localQuery
+  const setQuery = search?.onChange ?? setLocalQuery
   const [activeIndex, setActiveIndex] = useState(0)
   const [hasFocus, setHasFocus] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -20,7 +26,8 @@ export function SettingsSearch<T extends SearchMenuItem>({ items, placeholder, c
   const listboxRef = useRef<HTMLDivElement>(null)
   const activeOptionRef = useRef<HTMLButtonElement>(null)
   const keyboardNavigationRef = useRef(false)
-  const results = useMemo(() => filterSettingsSearchItems(items, query).slice(0, 10), [items, query])
+  const matches = search?.matches
+  const results = useMemo(() => (matches ?? filterSettingsSearchItems(items, query)).slice(0, 10), [items, matches, query])
   const open = hasFocus && query.trim().length > 0
   const listboxId = useId()
   const safeActiveIndex = Math.min(activeIndex, Math.max(0, results.length - 1))
@@ -67,7 +74,9 @@ export function SettingsSearch<T extends SearchMenuItem>({ items, placeholder, c
 
   const select = (item: T) => {
     if (onSelect(item) === false) return
-    setQuery('')
+    // The dialog keeps the selected query for tab filtering and in-page highlighting.
+    if (!search) setLocalQuery('')
+    setHasFocus(false)
     setActiveIndex(0)
     inputRef.current?.blur()
   }
@@ -176,7 +185,7 @@ export function SettingsSearch<T extends SearchMenuItem>({ items, placeholder, c
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[length:var(--fs-sm)] text-text-100">{item.label}</span>
                   {item.description && (
-                    <span className="mt-0.5 block truncate font-mono text-[length:var(--fs-xs)] text-text-400">
+                    <span className={`mt-0.5 block truncate text-[length:var(--fs-xs)] text-text-400 ${search ? 'max-w-[48ch]' : 'font-mono'}`}>
                       {item.description}
                     </span>
                   )}

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { SettingsDialog } from './SettingsDialog'
@@ -59,6 +59,42 @@ describe('SettingsDialog search', () => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
     vi.restoreAllMocks()
+  })
+
+  it('shows all grouped matches, independently of the ten quick options, and restores the original tab', async () => {
+    render(<SettingsDialog isOpen onClose={vi.fn()} />)
+    await act(async () => vi.advanceTimersByTime(1))
+    const input = screen.getByRole('combobox', { name: 'Search settings' })
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'Workspace' } })
+    expect(screen.getAllByRole('option')).toHaveLength(10)
+    const group = screen.getByRole('region', { name: 'Workspace' })
+    expect(within(group).getAllByRole('button').length).toBeGreaterThan(10)
+    expect(screen.queryByRole('tab', { name: 'Servers' })).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Workspace' })).toHaveAttribute('tabindex', '0')
+
+    fireEvent.change(input, { target: { value: 'no-such-setting' } })
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveValue('')
+    expect(screen.getByRole('tab', { name: 'Servers' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('matches descriptions and opens the full result without losing the filter', async () => {
+    render(<SettingsDialog isOpen onClose={vi.fn()} />)
+    await act(async () => vi.advanceTimersByTime(1))
+    const input = screen.getByRole('combobox', { name: 'Search settings' })
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'reduce horizontal scrolling' } })
+    fireEvent.blur(input, { relatedTarget: document.body })
+    const group = screen.getByRole('region', { name: 'Workspace' })
+    const result = within(group).getByRole('button', { name: /Code Word Wrap/ })
+    expect(result.querySelector('mark')).toHaveTextContent('reduce horizontal scrolling')
+    fireEvent.click(result)
+    expect(screen.getByRole('tab', { name: 'Workspace' })).toHaveAttribute('aria-selected', 'true')
+    expect(input).toHaveValue('reduce horizontal scrolling')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear settings search' }))
+    expect(screen.getByRole('tab', { name: 'Servers' })).toBeInTheDocument()
   })
 
   it('restores categories and jumps to a highlighted search result', async () => {

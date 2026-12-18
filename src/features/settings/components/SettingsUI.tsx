@@ -2,6 +2,29 @@ import { createContext, useContext } from 'react'
 import type React from 'react'
 
 const SettingLabelContext = createContext<string | undefined>(undefined)
+const SettingsHighlightContext = createContext<RegExp | null>(null)
+
+export function SettingsHighlightProvider({ query, children }: { query: string; children: React.ReactNode }) {
+  // Match literal words, allowing the same whitespace folding as the search catalog.
+  const pattern = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+  const matcher = pattern ? new RegExp(`(${pattern})`, 'iu') : null
+  return <SettingsHighlightContext.Provider value={matcher}>{children}</SettingsHighlightContext.Provider>
+}
+
+export function SettingsHighlight({ children }: { children: React.ReactNode }) {
+  const matcher = useContext(SettingsHighlightContext)
+  // Leave rich labels intact. Search targets and accessible names always use the original text.
+  if (!matcher || typeof children !== 'string') return <>{children}</>
+  return (
+    <>
+      {children.split(matcher).map((part, index) =>
+        index % 2 === 0 ? part : (
+          <mark key={index} className="rounded-sm bg-accent-main-100/20 text-accent-main-100">{part}</mark>
+        ),
+      )}
+    </>
+  )
+}
 
 export const settingsFieldClass =
   'min-w-0 w-full h-8 px-2.5 text-[length:var(--fs-sm)] rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-border-200 transition-colors hover:border-border-300 focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30'
@@ -166,7 +189,7 @@ export function SettingRow({
       <div className="flex items-center justify-between gap-x-6 min-h-[20px]">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           {icon && <span className="text-text-400 shrink-0">{icon}</span>}
-          <div className="min-w-0 text-[length:var(--fs-md)] font-medium text-text-100 leading-snug">{label}</div>
+          <div className="min-w-0 text-[length:var(--fs-md)] font-medium text-text-100 leading-snug"><SettingsHighlight>{label}</SettingsHighlight></div>
         </div>
         <SettingLabelContext.Provider value={typeof label === 'string' ? label : undefined}>
           <div className="shrink-0 flex items-center">{children}</div>
@@ -174,7 +197,7 @@ export function SettingRow({
       </div>
       {description && (
         <div className={`text-[length:var(--fs-xs)] text-text-300 leading-relaxed mt-0.5 ${icon ? 'pl-7' : ''}`}>
-          {description}
+          <SettingsHighlight>{description}</SettingsHighlight>
         </div>
       )}
     </div>
@@ -201,11 +224,11 @@ export function SettingField({
   return (
     <div data-setting-label={typeof label === 'string' ? label : undefined} className={className || ''}>
       <div className="flex items-center justify-between gap-3 min-h-[20px]">
-        <div className="min-w-0 text-[length:var(--fs-md)] font-medium text-text-100 leading-snug">{label}</div>
+        <div className="min-w-0 text-[length:var(--fs-md)] font-medium text-text-100 leading-snug"><SettingsHighlight>{label}</SettingsHighlight></div>
         {actions && <div className="shrink-0 flex items-center gap-1.5">{actions}</div>}
       </div>
       {description && (
-        <div className="text-[length:var(--fs-xs)] text-text-300 leading-relaxed mt-0.5">{description}</div>
+        <div className="text-[length:var(--fs-xs)] text-text-300 leading-relaxed mt-0.5"><SettingsHighlight>{description}</SettingsHighlight></div>
       )}
       <div className="mt-2.5">{children}</div>
     </div>
@@ -231,12 +254,12 @@ export function SettingsSection({ title, description, actions, children, classNa
       <div>
         {/* 标题与 actions 同一行垂直居中，描述单独在下一行，避免按钮和标题错位 */}
         <div className="flex items-center justify-between gap-3 min-h-[28px]">
-          <h2 className="min-w-0 text-[length:var(--fs-md)] font-semibold text-text-100 leading-snug">{title}</h2>
+          <h2 className="min-w-0 text-[length:var(--fs-md)] font-semibold text-text-100 leading-snug"><SettingsHighlight>{title}</SettingsHighlight></h2>
           {actions && <div className="shrink-0 flex items-center gap-1.5">{actions}</div>}
         </div>
         {description && (
           <p className="text-[length:var(--fs-xs)] text-text-300 mt-1 leading-relaxed max-w-[52ch]">
-            {description}
+            <SettingsHighlight>{description}</SettingsHighlight>
           </p>
         )}
       </div>
@@ -264,8 +287,8 @@ export function SettingsSubgroup({
     <div data-setting-label={title} className={className || ''}>
       {title && (
         <div className="mb-2.5 px-0.5">
-          <div className="text-[length:var(--fs-sm)] font-medium text-text-100">{title}</div>
-          {description && <div className="text-[length:var(--fs-xs)] text-text-400 mt-0.5 leading-relaxed">{description}</div>}
+          <div className="text-[length:var(--fs-sm)] font-medium text-text-100"><SettingsHighlight>{title}</SettingsHighlight></div>
+          {description && <div className="text-[length:var(--fs-xs)] text-text-400 mt-0.5 leading-relaxed"><SettingsHighlight>{description}</SettingsHighlight></div>}
         </div>
       )}
       <div className="space-y-2.5">{children}</div>

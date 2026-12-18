@@ -3,6 +3,7 @@ import type { SettingsTab } from './SettingsDialog'
 export interface SettingsSearchDefinition {
   tab: SettingsTab
   labelKey: string
+  sectionKey?: string
   targetKey?: string
   fallbackKey?: string
   contextKey?: string
@@ -23,8 +24,33 @@ export interface SettingsSearchItem extends SearchMenuItem {
   targetContext?: string
 }
 
-const definitions = (tab: SettingsTab, labelKeys: string[]): SettingsSearchDefinition[] =>
-  labelKeys.map(labelKey => ({ tab, labelKey }))
+// Most labels have a matching *Desc. These rows use different keys in the actual settings UI.
+const descriptionKeys: Record<string, string> = {
+  'providers.connectedTitle': 'providers.connectedDesc',
+  'chat.latestOnly': 'chat.showLatestOnly',
+  'chat.agent': 'chat.showAgent',
+  'chat.model': 'chat.showModel',
+  'chat.tokens': 'chat.showTokenUsage',
+  'chat.cache': 'chat.showCacheHit',
+  'chat.cost': 'chat.showApiCost',
+  'chat.duration': 'chat.showResponseTime',
+  'chat.totalDuration': 'chat.showTurnElapsed',
+  'chat.completedAt': 'chat.showCompletedAt',
+  'notifications.notificationsLabel': 'notifications.notifyWhenComplete',
+  'notifications.toastNotifications': 'notifications.toastDesc',
+  'service.binaryPath': 'service.binaryPathHelp',
+  'config.sourceTitle': 'config.sourceDesc',
+  'keybindings.title': 'keybindings.clickToRebind',
+  'about.versionCardTitle': 'about.versionCardDesc',
+  'about.backupCardTitle': 'about.backupCardDesc',
+}
+
+export function settingDescriptionKey(labelKey: string) {
+  return descriptionKeys[labelKey] ?? `${labelKey}Desc`
+}
+
+const definitions = (tab: SettingsTab, labelKeys: string[], sectionKey?: string): SettingsSearchDefinition[] =>
+  labelKeys.map(labelKey => ({ tab, labelKey, sectionKey }))
 
 export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
   ...definitions('servers', ['servers.connections']),
@@ -33,9 +59,13 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
   ...definitions('agent', [
     'agent.behavior',
     'agent.toolInteraction',
+  ]),
+  ...definitions('agent', [
     'chat.alwaysAllowMode',
     'chat.approvePendingOnFullAuto',
     'chat.queueFollowupMessages',
+  ], 'agent.behavior'),
+  ...definitions('agent', [
     'chat.immersiveMode',
     'chat.inlineToolRequests',
     'chat.descriptiveToolSteps',
@@ -47,24 +77,27 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
     'chat.compactionAutoCollapse',
     'chat.queueAutoCollapse',
     'chat.toolCardStyle',
-  ]),
+  ], 'agent.toolInteraction'),
   ...definitions('chat', [
     'chat.pathsFormatting',
     'chat.conversationExperience',
     'chat.stepFinishInfo',
-    'chat.externalDropMentionMode',
+    'chat.streamRendering',
+  ]),
+  ...definitions('chat', ['chat.externalDropMentionMode'], 'chat.pathsFormatting'),
+  ...definitions('chat', [
     'chat.collapseLongMessages',
     'chat.renderUserMarkdown',
     'chat.renderHtmlContent',
     'chat.markdownCodeFold',
-    'chat.streamRendering',
-    'chat.streamPacing',
-    'chat.streamFade',
     'chat.outlineCurrentHighlight',
     'chat.actionsOnLatestAssistantOnly',
     'chat.desktopCollapsedInputDock',
     'chat.composerSelectorStyle',
     'chat.thinkingDisplay',
+  ], 'chat.conversationExperience'),
+  ...definitions('chat', ['chat.streamPacing', 'chat.streamFade'], 'chat.streamRendering'),
+  ...definitions('chat', [
     'chat.latestOnly',
     'chat.agent',
     'chat.model',
@@ -74,41 +107,49 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
     'chat.duration',
     'chat.totalDuration',
     'chat.completedAt',
-  ]),
+  ], 'chat.stepFinishInfo'),
   {
     tab: 'chat',
     labelKey: 'chat.completedAtFormat',
+    sectionKey: 'chat.stepFinishInfo',
     fallbackKey: 'chat.completedAt',
   },
   ...definitions('workspace', [
     'workspace.layout',
     'workspace.terminal',
     'workspace.sidebar',
+  ]),
+  ...definitions('workspace', [
     'appearance.wideMode',
     'appearance.wakeLock',
     'appearance.codeWordWrap',
     'workspace.manualTerminalTitles',
     'appearance.diffStyle',
+  ], 'workspace.layout'),
+  ...definitions('workspace', [
     'workspace.terminalCopyOnSelect',
     'workspace.terminalRightClickPaste',
+  ], 'workspace.terminal'),
+  ...definitions('workspace', [
     'appearance.folderStyleRecents',
     'appearance.folderStyleRecentsShowDiff',
     'appearance.showChildSessions',
-  ]),
+  ], 'workspace.sidebar'),
   ...definitions('appearance', [
     'appearance.themePresets',
     'appearance.customCss',
     'appearance.display',
-    'appearance.savedOverrides',
+    'appearance.codeBlockThemes',
+  ]),
+  ...definitions('appearance', ['appearance.savedOverrides'], 'appearance.customCss'),
+  ...definitions('appearance', [
     'appearance.colorMode',
     'appearance.glassEffect',
     'appearance.uiFontScale',
     'appearance.codeFontScale',
     'appearance.language',
-    'appearance.codeBlockThemes',
-    'appearance.codeBlockThemeLight',
-    'appearance.codeBlockThemeDark',
-  ]),
+  ], 'appearance.display'),
+  ...definitions('appearance', ['appearance.codeBlockThemeLight', 'appearance.codeBlockThemeDark'], 'appearance.codeBlockThemes'),
   {
     tab: 'notifications',
     labelKey: 'notifications.notificationsLabel',
@@ -117,9 +158,9 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
   ...definitions('notifications', [
     'notifications.systemNotifications',
     'notifications.inAppAlerts',
-    'notifications.toastNotifications',
     'notifications.soundSettings',
   ]),
+  ...definitions('notifications', ['notifications.toastNotifications'], 'notifications.inAppAlerts'),
   {
     tab: 'notifications',
     labelKey: 'notifications.testNotification',
@@ -151,10 +192,14 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
   })),
   ...definitions('service', [
     'service.localService',
+  ]),
+  ...definitions('service', [
     'service.binaryPath',
     'service.autoStart',
     'service.serviceStatus',
     'service.envVars',
+  ], 'service.localService'),
+  ...definitions('service', [
     'service.remoteAccess',
     'service.configTitle',
   ]),
@@ -188,6 +233,8 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
     'toggleFullAuto',
   ].map(label => ({ tab: 'keybindings' as const, labelKey: `commands:${label}` })),
   ...definitions('about', ['about.versionCardTitle', 'about.backupCardTitle']),
+  ...definitions('about', ['about.checkNow'], 'about.versionCardTitle'),
+  ...definitions('about', ['about.exportBackup', 'about.importBackup'], 'about.backupCardTitle'),
 ]
 
 function normalizeSearchText(value: string) {

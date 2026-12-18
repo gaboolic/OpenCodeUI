@@ -6,7 +6,7 @@ import { hasUpdateAvailable, updateStore, useUpdateStore, RELEASES_PAGE_URL } fr
 import { saveData } from '../../../utils/downloadUtils'
 import { exportSettingsBackup, importSettingsBackup, previewBackupMeta } from '../../../utils/settingsBackup'
 import { openExternalUrl } from '../../../utils/externalUrl'
-import { SettingsSection } from './SettingsUI'
+import { SettingsHighlight, SettingsSection } from './SettingsUI'
 import { getRecentRenderFailures } from '../../../utils/renderDiagnostics'
 import { getLastFrameStats } from '../../../utils/frameSampler'
 import { messageStore } from '../../../store/messageStore'
@@ -112,9 +112,15 @@ export function AboutSettings() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" isLoading={updateState.checking} onClick={handleCheckUpdates}>
+          <Button
+            size="sm"
+            variant="secondary"
+            data-setting-label={t('about.checkNow')}
+            isLoading={updateState.checking}
+            onClick={handleCheckUpdates}
+          >
             {!updateState.checking && <RetryIcon size={12} />}
-            {t('about.checkNow')}
+            <SettingsHighlight>{t('about.checkNow')}</SettingsHighlight>
           </Button>
           <Button size="sm" variant="ghost" onClick={handleOpenRelease}>
             <ExternalLinkIcon size={12} />
@@ -136,13 +142,25 @@ export function AboutSettings() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" isLoading={backupBusy === 'export'} onClick={handleExportBackup}>
+          <Button
+            size="sm"
+            variant="secondary"
+            data-setting-label={t('about.exportBackup')}
+            isLoading={backupBusy === 'export'}
+            onClick={handleExportBackup}
+          >
             {backupBusy !== 'export' && <DownloadIcon size={12} />}
-            {t('about.exportBackup')}
+            <SettingsHighlight>{t('about.exportBackup')}</SettingsHighlight>
           </Button>
-          <Button size="sm" variant="ghost" isLoading={backupBusy === 'import'} onClick={handleImportClick}>
+          <Button
+            size="sm"
+            variant="ghost"
+            data-setting-label={t('about.importBackup')}
+            isLoading={backupBusy === 'import'}
+            onClick={handleImportClick}
+          >
             {backupBusy !== 'import' && <UploadIcon size={12} />}
-            {t('about.importBackup')}
+            <SettingsHighlight>{t('about.importBackup')}</SettingsHighlight>
           </Button>
         </div>
 

@@ -1,9 +1,27 @@
 import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { SegmentedControl, SettingRow, Toggle } from './SettingsUI'
+import { SegmentedControl, SettingField, SettingRow, SettingsHighlightProvider, SettingsSection, Toggle } from './SettingsUI'
 
 describe('Settings UI primitives', () => {
+  it('marks literal matches without replacing rich text, search targets or switch names', () => {
+    const { container } = render(
+      <SettingsHighlightProvider query="  [x]  ">
+        <SettingsSection title="[x] Section">
+          <SettingRow label="[X] Mode" description="Use [x] or [X]" searchContext="Group">
+            <Toggle enabled onChange={vi.fn()} />
+          </SettingRow>
+          <SettingField label={<em>Custom</em>} description="Use [x]"><input /></SettingField>
+        </SettingsSection>
+      </SettingsHighlightProvider>,
+    )
+    expect(container.querySelectorAll('mark')).toHaveLength(5)
+    expect(screen.getByText('Custom').tagName).toBe('EM')
+    const target = screen.getByRole('switch', { name: '[X] Mode' }).closest('[data-setting-label]')
+    expect(target).toHaveAttribute('data-setting-label', '[X] Mode')
+    expect(target).toHaveAttribute('data-setting-context', 'Group')
+  })
+
   it('uses the row label for its single switch focus target', () => {
     const onRowClick = vi.fn()
     const onToggle = vi.fn()

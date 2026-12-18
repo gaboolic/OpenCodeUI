@@ -15,6 +15,7 @@ import {
   QuestionIcon,
   CogIcon,
   KeyIcon,
+  ChevronRightIcon,
 } from '../../components/Icons'
 import { useIsMobile } from '../../hooks'
 import { isTauri } from '../../utils/tauri'
@@ -30,8 +31,14 @@ import { ServiceSettings } from './components/ServiceSettings'
 import { ServersSettings } from './components/ServersSettings'
 import { WorkspaceSettings } from './components/WorkspaceSettings'
 import { ConfigSettings } from './components/ConfigSettings'
+import { SettingsHighlight, SettingsHighlightProvider } from './components/SettingsUI'
 import { SettingsSearch } from './SettingsSearch'
-import { SETTINGS_SEARCH_DEFINITIONS, type SettingsSearchItem } from './settingsSearchCatalog'
+import {
+  SETTINGS_SEARCH_DEFINITIONS,
+  filterSettingsSearchItems,
+  settingDescriptionKey,
+  type SettingsSearchItem,
+} from './settingsSearchCatalog'
 
 // ============================================
 // Types
@@ -151,7 +158,7 @@ function TabContent({ tab }: { tab: SettingsTab }) {
 // ============================================
 
 export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: SettingsDialogProps) {
-  const { t } = useTranslation(['settings', 'commands'])
+  const { t, i18n } = useTranslation(['settings', 'commands'])
   const isMobile = useIsMobile()
   const isTauriDesktop = isTauri() && !isMobile
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -162,22 +169,66 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
     return next
   }, [])
   const [tab, setTab] = useState<SettingsTab>(normalizeTab(initialTab))
+  const [query, setQuery] = useState('')
+  const [showResults, setShowResults] = useState(false)
 
+  // Only platform availability restricts the catalog; never filter a previously filtered list.
   const visibleTabIds = useMemo(
     () => (isTauriDesktop ? TAB_IDS : TAB_IDS.filter(id => id !== 'service')),
     [isTauriDesktop],
   )
 
-  const visibleTabs = useMemo(
+  const availableTabs = useMemo(
     () =>
       visibleTabIds.map(id => ({
         id,
         label: t(TAB_LABEL_KEYS[id]),
+        description: t(`${TAB_LABEL_KEYS[id]}Desc`),
         icon: TAB_ICONS[id],
       })),
     [visibleTabIds, t],
   )
 
+  const searchItems = useMemo<SettingsSearchItem[]>(() => {
+    const tabsById = new Map(availableTabs.map(availableTab => [availableTab.id, availableTab]))
+    return SETTINGS_SEARCH_DEFINITIONS.flatMap(definition => {
+      const visibleTab = tabsById.get(definition.tab)
+      if (!visibleTab) return []
+      const descriptionKey = settingDescriptionKey(definition.labelKey)
+      const sectionKey = definition.sectionKey ?? definition.fallbackKey
+      const aliases = definition.labelKey === 'appearance.folderStyleRecents'
+        ? [t('chat.sidebarRecents'), t('chat.sidebarRecentsDesc')]
+        : []
+      return [
+        {
+          id: `${definition.tab}:${definition.labelKey}:${definition.contextKey ?? ''}`,
+          tab: definition.tab,
+          label: t(definition.labelKey),
+          description: i18n.exists(descriptionKey, { ns: 'settings' }) ? t(descriptionKey) : undefined,
+          searchText: [visibleTab.description, sectionKey && t(sectionKey), ...aliases].filter(Boolean).join(' '),
+          tabLabel: definition.contextKey ? `${visibleTab.label} · ${t(definition.contextKey)}` : visibleTab.label,
+          targetLabel: t(definition.targetKey ?? definition.labelKey),
+          fallbackLabel: definition.fallbackKey ? t(definition.fallbackKey) : undefined,
+          targetContext: definition.contextKey ? t(definition.contextKey) : undefined,
+        },
+      ]
+    })
+  }, [t, i18n, availableTabs])
+
+  const matches = useMemo(() => filterSettingsSearchItems(searchItems, query), [searchItems, query])
+  const resultsByTab = useMemo(() => {
+    const groups = new Map<SettingsTab, SettingsSearchItem[]>()
+    for (const item of matches) {
+      const group = groups.get(item.tab) ?? []
+      group.push(item)
+      groups.set(item.tab, group)
+    }
+    return groups
+  }, [matches])
+  const visibleTabs = useMemo(
+    () => query.trim() ? availableTabs.filter(({ id }) => resultsByTab.has(id)) : availableTabs,
+    [availableTabs, query, resultsByTab],
+  )
   const groupedTabs = useMemo(
     () =>
       GROUP_DEFS.map(group => ({
@@ -188,25 +239,8 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
       })).filter(group => group.tabs.length > 0),
     [t, visibleTabs],
   )
-
-  const searchItems = useMemo<SettingsSearchItem[]>(() => {
-    const tabsById = new Map(visibleTabs.map(visibleTab => [visibleTab.id, visibleTab]))
-    return SETTINGS_SEARCH_DEFINITIONS.flatMap(definition => {
-      const visibleTab = tabsById.get(definition.tab)
-      if (!visibleTab) return []
-      return [
-        {
-          id: `${definition.tab}:${definition.labelKey}:${definition.contextKey ?? ''}`,
-          tab: definition.tab,
-          label: t(definition.labelKey),
-          tabLabel: definition.contextKey ? `${visibleTab.label} · ${t(definition.contextKey)}` : visibleTab.label,
-          targetLabel: t(definition.targetKey ?? definition.labelKey),
-          fallbackLabel: definition.fallbackKey ? t(definition.fallbackKey) : undefined,
-          targetContext: definition.contextKey ? t(definition.contextKey) : undefined,
-        },
-      ]
-    })
-  }, [t, visibleTabs])
+  const displayingResults = !!query.trim() && (showResults || !resultsByTab.has(tab))
+  const focusableTab = visibleTabs.some(item => item.id === tab) ? tab : visibleTabs[0]?.id
 
   useEffect(() => {
     if (!isOpen) return
@@ -214,20 +248,22 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
     const frameId = requestAnimationFrame(() => {
       const next = normalizeTab(initialTab)
       setTab(next)
+      setQuery('')
+      setShowResults(false)
     })
 
     return () => cancelAnimationFrame(frameId)
   }, [isOpen, initialTab, normalizeTab])
 
   useEffect(() => {
-    if (visibleTabs.some(t => t.id === tab)) return
+    if (availableTabs.some(t => t.id === tab)) return
 
     const frameId = requestAnimationFrame(() => {
-      setTab(visibleTabs[0]?.id || 'servers')
+      setTab(availableTabs[0]?.id || 'servers')
     })
 
     return () => cancelAnimationFrame(frameId)
-  }, [tab, visibleTabs])
+  }, [tab, availableTabs])
 
   useEffect(() => {
     if (!isOpen) return
@@ -260,6 +296,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
 
   // 切换 tab 时重置滚动位置
   const switchTab = useCallback((nextTab: SettingsTab) => {
+    setShowResults(false)
     setTab(nextTab)
     requestAnimationFrame(() => {
       scrollRef.current?.scrollTo({ top: 0 })
@@ -294,7 +331,9 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
               'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled):not([type="hidden"]):not([tabindex="-1"]), select:not(:disabled):not([tabindex="-1"]), textarea:not(:disabled):not([tabindex="-1"])',
             ),
           ).find(candidate => !candidate.closest('[hidden], .hidden, [aria-hidden="true"]'))
-          if (focusTarget) {
+          if (target.matches('button:not(:disabled)')) {
+            target.focus({ preventScroll: true })
+          } else if (focusTarget) {
             focusTarget.focus({ preventScroll: true })
           } else {
             target.tabIndex = -1
@@ -318,25 +357,86 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
         const dir = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1
         const ids = visibleTabs.map(t => t.id)
         if (ids.length === 0) return
-        const next = (ids.indexOf(tab) + dir + ids.length) % ids.length
+        const next = (ids.indexOf(focusableTab ?? ids[0]) + dir + ids.length) % ids.length
         switchTab(ids[next])
         requestAnimationFrame(() => {
           document.getElementById(`settings-tab-${ids[next]}`)?.focus()
         })
       }
     },
-    [tab, visibleTabs, switchTab],
+    [focusableTab, visibleTabs, switchTab],
   )
 
-  const activePanelId = `settings-panel-${tab}`
   const search = (
     <SettingsSearch
       items={searchItems}
+      search={{
+        query,
+        matches,
+        onChange: value => {
+          setQuery(value)
+          setShowResults(!!value.trim())
+          scrollRef.current?.scrollTo({ top: 0 })
+        },
+      }}
       placeholder={t('search.placeholder')}
       clearLabel={t('search.clear')}
       noResultsLabel={t('search.noResults')}
       onSelect={selectSearchItem}
     />
+  )
+
+  // Keep the active settings form mounted while searching. The popup is a shortcut to the
+  // ten best matches; the scrollable panel lets users browse every match, grouped by tab.
+  const panel = (
+    <div
+      id={displayingResults ? 'settings-search-results' : `settings-panel-${tab}`}
+      role={displayingResults ? 'region' : 'tabpanel'}
+      aria-label={displayingResults ? t('search.placeholder') : undefined}
+      aria-labelledby={displayingResults ? undefined : `settings-tab-${tab}`}
+      ref={scrollRef}
+      className={isMobile
+        ? 'flex-1 min-h-0 py-3 px-4 overflow-y-auto custom-scrollbar overscroll-contain'
+        : 'flex-1 min-w-0 min-h-0 overflow-y-auto custom-scrollbar px-7 pb-8 pt-10 xl:px-8'}
+    >
+      <SettingsHighlightProvider query={query}>
+        <div hidden={displayingResults}>
+          <TabContent tab={tab} />
+        </div>
+        {displayingResults && (
+          <div className="space-y-5">
+            {!matches.length && <p className="text-center text-[length:var(--fs-sm)] text-text-400">{t('search.noResults')}</p>}
+            {Array.from(resultsByTab, ([id, items]) => (
+              <section key={id} aria-label={t(TAB_LABEL_KEYS[id])}>
+                <h2 className="mb-2 flex items-center gap-2 px-1 text-[length:var(--fs-sm)] font-semibold text-text-200">
+                  {TAB_ICONS[id]}
+                  <SettingsHighlight>{t(TAB_LABEL_KEYS[id])}</SettingsHighlight>
+                </h2>
+                {items.map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectSearchItem(item)}
+                    className="flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-bg-200/50"
+                  >
+                    <span className="min-w-0 flex-1 text-[length:var(--fs-sm)] text-text-200">
+                      <SettingsHighlight>{item.label}</SettingsHighlight>
+                      {item.targetContext && <> · <SettingsHighlight>{item.targetContext}</SettingsHighlight></>}
+                      {item.description && (
+                        <span className="mt-0.5 line-clamp-2 text-[length:var(--fs-xs)] leading-relaxed text-text-400">
+                          <SettingsHighlight>{item.description}</SettingsHighlight>
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRightIcon size={12} className="mt-0.5 shrink-0 text-text-400" />
+                  </button>
+                ))}
+              </section>
+            ))}
+          </div>
+        )}
+      </SettingsHighlightProvider>
+    </div>
   )
 
   // 移动端：全屏体验，顶部 sticky tab
@@ -368,13 +468,13 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
                   id={`settings-tab-${vt.id}`}
                   type="button"
                   role="tab"
-                  aria-selected={vt.id === tab}
-                  aria-controls={`settings-panel-${vt.id}`}
-                  tabIndex={vt.id === tab ? 0 : -1}
+                  aria-selected={!displayingResults && vt.id === tab}
+                  aria-controls={displayingResults ? 'settings-search-results' : `settings-panel-${vt.id}`}
+                  tabIndex={vt.id === focusableTab ? 0 : -1}
                   onClick={() => switchTab(vt.id)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[length:var(--fs-md)] font-medium transition-colors whitespace-nowrap shrink-0
                     ${
-                      vt.id === tab
+                      !displayingResults && vt.id === tab
                         ? 'bg-bg-100/80 text-text-100'
                         : 'text-text-400 active:bg-bg-100/40'
                     }`}
@@ -387,15 +487,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
           </div>
 
           {/* Content */}
-          <div
-            id={activePanelId}
-            role="tabpanel"
-            aria-labelledby={`settings-tab-${tab}`}
-            ref={scrollRef}
-            className="flex-1 min-h-0 py-3 px-4 overflow-y-auto custom-scrollbar overscroll-contain"
-          >
-            <TabContent tab={tab} />
-          </div>
+          {panel}
         </div>
       </Dialog>
     )
@@ -444,7 +536,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
                 </div>
                 <div className="space-y-0.5">
                   {group.tabs.map(vt => {
-                    const active = vt.id === tab
+                    const active = !displayingResults && vt.id === tab
                     return (
                       <button
                         key={vt.id}
@@ -452,9 +544,9 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
                         type="button"
                         role="tab"
                         aria-selected={active}
-                        aria-controls={`settings-panel-${vt.id}`}
+                        aria-controls={displayingResults ? 'settings-search-results' : `settings-panel-${vt.id}`}
                         onClick={() => switchTab(vt.id)}
-                        tabIndex={active ? 0 : -1}
+                        tabIndex={vt.id === focusableTab ? 0 : -1}
                         className={`w-full min-h-8 flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[length:var(--fs-md)] font-medium transition-colors ${
                           active ? 'bg-bg-200/70 text-text-100' : 'text-text-300 hover:bg-bg-200/40 hover:text-text-100'
                         }`}
@@ -481,15 +573,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
         </nav>
 
         {/* Right Content — 与 nav 同一表面，仅靠左侧留白分隔 */}
-        <div
-          id={activePanelId}
-          role="tabpanel"
-          aria-labelledby={`settings-tab-${tab}`}
-          ref={scrollRef}
-          className="flex-1 min-w-0 min-h-0 overflow-y-auto custom-scrollbar px-7 pb-8 pt-10 xl:px-8"
-        >
-          <TabContent tab={tab} />
-        </div>
+        {panel}
       </div>
     </Dialog>
   )
